@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>CourtMaster</title>
+<meta name="theme-color" content="#10151a" />
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png" />
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<link rel="manifest" href="manifest.json" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="CourtMaster" />
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>html,body{margin:0;padding:0;background:#0a0e12;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+"use strict";
+const { useState, useMemo, useEffect, useRef } = React;
+const storage = {
+    async get(key) {
+        const v = localStorage.getItem(key);
+        if (v == null)
+            return null;
+        return { key, value: v };
+    },
+    async set(key, value) {
+        localStorage.setItem(key, value);
+        return { key, value };
+    },
+    async delete(key) {
+        localStorage.removeItem(key);
+        return { key, deleted: true };
+    },
+};
+/* App-ikon (padel-ketsjer + bold) som data-URI'er — bruges til favicon, apple-touch-icon og web-manifest, så ikonet vises korrekt når appen gemmes på startskærmen. */
+const ICON_192 = "icon-192.png";
+const ICON_32 = "icon-32.png";
+/* ---------------------------------------------------------------
+   Ikoner (inline SVG, ingen eksterne afhængigheder)
+---------------------------------------------------------------- */
+const Icon = {
+    Plus: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", ...p },
+        React.createElement("path", { d: "M12 5v14M5 12h14" }))),
+    Minus: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", ...p },
+        React.createElement("path", { d: "M5 12h14" }))),
+    Dice: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("rect", { x: "3", y: "3", width: "18", height: "18", rx: "4" }),
+        React.createElement("circle", { cx: "8", cy: "8", r: "1.4", fill: "currentColor", stroke: "none" }),
+        React.createElement("circle", { cx: "16", cy: "8", r: "1.4", fill: "currentColor", stroke: "none" }),
+        React.createElement("circle", { cx: "12", cy: "12", r: "1.4", fill: "currentColor", stroke: "none" }),
+        React.createElement("circle", { cx: "8", cy: "16", r: "1.4", fill: "currentColor", stroke: "none" }),
+        React.createElement("circle", { cx: "16", cy: "16", r: "1.4", fill: "currentColor", stroke: "none" }))),
+    Trophy: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M8 21h8M12 17v4M7 4h10v3a5 5 0 0 1-10 0V4Z" }),
+        React.createElement("path", { d: "M17 5h2.5a2.5 2.5 0 0 1-2.5 4M7 5H4.5A2.5 2.5 0 0 0 7 9" }))),
+    ChevronLeft: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M15 18l-6-6 6-6" }))),
+    ChevronRight: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M9 18l6-6-6-6" }))),
+    Ball: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "currentColor", ...p },
+        React.createElement("circle", { cx: "12", cy: "12", r: "9" }))),
+    History: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M3 12a9 9 0 1 0 3-6.7" }),
+        React.createElement("path", { d: "M3 4v5h5" }),
+        React.createElement("path", { d: "M12 7v5l3 3" }))),
+    Users: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }),
+        React.createElement("circle", { cx: "9", cy: "7", r: "4" }),
+        React.createElement("path", { d: "M22 21v-2a4 4 0 0 0-3-3.87" }),
+        React.createElement("path", { d: "M16 3.13a4 4 0 0 1 0 7.75" }))),
+    Save: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" }),
+        React.createElement("path", { d: "M17 21v-8H7v8M7 3v5h8" }))),
+    Reset: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M3 12a9 9 0 1 1 2.6 6.4" }),
+        React.createElement("path", { d: "M3 21v-6h6" }))),
+    ArrowLeft: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M19 12H5M12 19l-7-7 7-7" }))),
+    Check: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M20 6 9 17l-5-5" }))),
+    Trash: (p) => (React.createElement("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", ...p },
+        React.createElement("path", { d: "M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6h16Z" }))),
+};
+/* ---------------------------------------------------------------
+   Americano-parringsalgoritme
+---------------------------------------------------------------- */
+function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+function generateSchedule(n, rounds) {
+    const courts = n / 4;
+    const partner = Array.from({ length: n }, () => Array(n).fill(0));
+    const opp = Array.from({ length: n }, () => Array(n).fill(0));
+    const scheduleRounds = [];
+    for (let r = 0; r < rounds; r++) {
+        let best = null;
+        let bestCost = Infinity;
+        const ATTEMPTS = 220;
+        for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+            const idx = shuffle([...Array(n).keys()]);
+            let cost = 0;
+            const courtsArr = [];
+            for (let c = 0; c < courts; c++) {
+                const group = idx.slice(c * 4, c * 4 + 4);
+                const [p0, p1, p2, p3] = group;
+                const splits = [
+                    { a: [p0, p1], b: [p2, p3] },
+                    { a: [p0, p2], b: [p1, p3] },
+                    { a: [p0, p3], b: [p1, p2] },
+                ];
+                let bestSplit = null;
+                let bestSplitCost = Infinity;
+                for (const s of splits) {
+                    const partnerCost = partner[s.a[0]][s.a[1]] + partner[s.b[0]][s.b[1]];
+                    const oppCost = opp[s.a[0]][s.b[0]] + opp[s.a[0]][s.b[1]] + opp[s.a[1]][s.b[0]] + opp[s.a[1]][s.b[1]];
+                    const total = partnerCost * 4 + oppCost;
+                    if (total < bestSplitCost) {
+                        bestSplitCost = total;
+                        bestSplit = s;
+                    }
+                }
+                cost += bestSplitCost;
+                courtsArr.push(bestSplit);
+            }
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = courtsArr;
+            }
+            if (bestCost === 0 && r > 0)
+                break;
+        }
+        for (const court of best) {
+            partner[court.a[0]][court.a[1]]++;
+            partner[court.a[1]][court.a[0]]++;
+            partner[court.b[0]][court.b[1]]++;
+            partner[court.b[1]][court.b[0]]++;
+            for (const x of court.a)
+                for (const y of court.b) {
+                    opp[x][y]++;
+                    opp[y][x]++;
+                }
+        }
+        scheduleRounds.push(best.map((court) => {
+            const all4 = [...court.a, ...court.b];
+            return { teamA: court.a, teamB: court.b, server: all4[Math.floor(Math.random() * 4)] };
+        }));
+    }
+    return scheduleRounds;
+}
+const DEFAULT_ROUNDS = { 4: 3, 8: 7, 12: 9, 16: 9 };
+const POINT_OPTIONS = [21, 24, 32, 40];
+/* ---------------------------------------------------------------
+   Hovedkomponent
+---------------------------------------------------------------- */
+function App() {
+    const [screen, setScreen] = useState("setup"); // setup | play | summary | history | viewSaved
+    const [playerCount, setPlayerCount] = useState(8);
+    const [names, setNames] = useState(Array.from({ length: 8 }, () => ""));
+    const [pointsTarget, setPointsTarget] = useState(32);
+    const [numRounds, setNumRounds] = useState(DEFAULT_ROUNDS[8]);
+    const [schedule, setSchedule] = useState([]);
+    const [matchState, setMatchState] = useState([]);
+    const [roundIdx, setRoundIdx] = useState(0);
+    const [subView, setSubView] = useState("matches"); // matches | standings
+    const [savedIndex, setSavedIndex] = useState([]);
+    const [viewedTournament, setViewedTournament] = useState(null);
+    const [toast, setToast] = useState(null);
+    const toastTimer = useRef(null);
+    const showToast = (msg) => {
+        setToast(msg);
+        clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => setToast(null), 2200);
+    };
+    /* ---------- Opsætning ---------- */
+    const handlePlayerCount = (n) => {
+        setPlayerCount(n);
+        setNumRounds(DEFAULT_ROUNDS[n]);
+        setNames((prev) => {
+            const next = Array.from({ length: n }, (_, i) => prev[i] || "");
+            return next;
+        });
+    };
+    const shuffleNames = () => {
+        setNames((prev) => shuffle(prev));
+        showToast("Lodtrækning gennemført");
+    };
+    const startTournament = () => {
+        const finalNames = names.map((n, i) => (n.trim() ? n.trim() : `Spiller ${i + 1}`));
+        setNames(finalNames);
+        const sched = generateSchedule(playerCount, numRounds);
+        setSchedule(sched);
+        setMatchState(sched.map((round) => round.map((c) => ({ scoreA: 0, scoreB: 0, server: c.server }))));
+        setRoundIdx(0);
+        setSubView("matches");
+        setScreen("play");
+    };
+    /* ---------- Kamp-interaktion ---------- */
+    const updateScore = (r, c, team, delta) => {
+        setMatchState((prev) => {
+            const next = prev.map((round) => round.map((m) => ({ ...m })));
+            const m = next[r][c];
+            const key = team === "A" ? "scoreA" : "scoreB";
+            const otherKey = team === "A" ? "scoreB" : "scoreA";
+            const newVal = m[key] + delta;
+            if (newVal < 0)
+                return prev;
+            if (delta > 0 && m[key] + m[otherKey] >= pointsTarget)
+                return prev;
+            m[key] = newVal;
+            return next;
+        });
+    };
+    const setScoreDirect = (r, c, team, rawValue) => {
+        setMatchState((prev) => {
+            const next = prev.map((round) => round.map((m) => ({ ...m })));
+            const m = next[r][c];
+            const key = team === "A" ? "scoreA" : "scoreB";
+            let val = parseInt(rawValue, 10);
+            if (isNaN(val) || val < 0)
+                val = 0;
+            if (val > pointsTarget)
+                val = pointsTarget;
+            m[key] = val;
+            return next;
+        });
+    };
+    const setServer = (r, c, playerId) => {
+        setMatchState((prev) => {
+            const next = prev.map((round) => round.map((m) => ({ ...m })));
+            next[r][c].server = playerId;
+            return next;
+        });
+    };
+    const tossServer = (r, c) => {
+        const court = schedule[r][c];
+        const all4 = [...court.teamA, ...court.teamB];
+        setServer(r, c, all4[Math.floor(Math.random() * 4)]);
+    };
+    const resetMatch = (r, c) => {
+        setMatchState((prev) => {
+            const next = prev.map((round) => round.map((m) => ({ ...m })));
+            next[r][c].scoreA = 0;
+            next[r][c].scoreB = 0;
+            return next;
+        });
+    };
+    const roundComplete = (r) => matchState[r] && matchState[r].every((m) => m.scoreA + m.scoreB >= pointsTarget);
+    const isLastRound = roundIdx === numRounds - 1;
+    const goNextRound = () => {
+        if (isLastRound) {
+            setScreen("summary");
+        }
+        else {
+            setRoundIdx((r) => r + 1);
+            setSubView("matches");
+        }
+    };
+    /* ---------- Stilling & statistik ---------- */
+    const stats = useMemo(() => {
+        if (!schedule.length)
+            return null;
+        const n = playerCount;
+        const points = Array(n).fill(0);
+        const wins = Array(n).fill(0);
+        const played = Array(n).fill(0);
+        const finishedPlayed = Array(n).fill(0);
+        const partnerTally = Array.from({ length: n }, () => ({})); // partnerId -> {matches,wins,points}
+        schedule.forEach((round, r) => {
+            round.forEach((court, c) => {
+                var _a;
+                const m = (_a = matchState[r]) === null || _a === void 0 ? void 0 : _a[c];
+                if (!m)
+                    return;
+                const finished = m.scoreA + m.scoreB >= pointsTarget;
+                const teams = [
+                    { ids: court.teamA, score: m.scoreA, other: m.scoreB },
+                    { ids: court.teamB, score: m.scoreB, other: m.scoreA },
+                ];
+                teams.forEach(({ ids, score, other }) => {
+                    ids.forEach((pid) => {
+                        points[pid] += score;
+                        played[pid] += 1;
+                        if (finished) {
+                            finishedPlayed[pid] += 1;
+                            if (score > other)
+                                wins[pid] += 1;
+                        }
+                    });
+                    const [p1, p2] = ids;
+                    [
+                        [p1, p2],
+                        [p2, p1],
+                    ].forEach(([self, partner]) => {
+                        const t = partnerTally[self];
+                        if (!t[partner])
+                            t[partner] = { matches: 0, wins: 0, points: 0 };
+                        t[partner].matches += 1;
+                        t[partner].points += score;
+                        if (finished && score > other)
+                            t[partner].wins += 1;
+                    });
+                });
+            });
+        });
+        const bestPartner = names.map((_, pid) => {
+            const entries = Object.entries(partnerTally[pid]);
+            if (!entries.length)
+                return null;
+            entries.sort((a, b) => b[1].wins - a[1].wins || b[1].points - a[1].points);
+            const [partnerId, data] = entries[0];
+            return { partnerId: Number(partnerId), ...data };
+        });
+        const standings = names
+            .map((name, id) => ({
+            id,
+            name,
+            points: points[id],
+            wins: wins[id],
+            played: played[id],
+            finishedPlayed: finishedPlayed[id],
+            avg: finishedPlayed[id] ? (points[id] / finishedPlayed[id]).toFixed(1) : "–",
+            bestPartner: bestPartner[id],
+        }))
+            .sort((a, b) => b.points - a.points || b.wins - a.wins);
+        return { standings, points, wins };
+    }, [schedule, matchState, names, playerCount, pointsTarget]);
+    /* ---------- Gem / hent turneringer ---------- */
+    useEffect(() => {
+        (async () => {
+            try {
+                const res = await storage.get("americano-index", false);
+                if (res === null || res === void 0 ? void 0 : res.value)
+                    setSavedIndex(JSON.parse(res.value));
+            }
+            catch {
+                /* intet gemt endnu */
+            }
+        })();
+    }, []);
+    const saveTournament = async () => {
+        if (!stats)
+            return;
+        const id = `t_${Date.now()}`;
+        const winner = stats.standings[0];
+        const record = {
+            id,
+            date: new Date().toISOString(),
+            playerCount,
+            pointsTarget,
+            numRounds,
+            names,
+            schedule,
+            matchState,
+            winnerName: (winner === null || winner === void 0 ? void 0 : winner.name) || "",
+        };
+        try {
+            await storage.set(`americano-tournament:${id}`, JSON.stringify(record), false);
+            const newIndex = [
+                { id, date: record.date, playerCount, winnerName: record.winnerName },
+                ...savedIndex,
+            ];
+            await storage.set("americano-index", JSON.stringify(newIndex), false);
+            setSavedIndex(newIndex);
+            showToast("Turnering gemt");
+        }
+        catch {
+            showToast("Kunne ikke gemme turneringen");
+        }
+    };
+    const openSaved = async (id) => {
+        try {
+            const res = await storage.get(`americano-tournament:${id}`, false);
+            if (res === null || res === void 0 ? void 0 : res.value) {
+                setViewedTournament(JSON.parse(res.value));
+                setScreen("viewSaved");
+            }
+        }
+        catch {
+            showToast("Kunne ikke hente turneringen");
+        }
+    };
+    const deleteSaved = async (id) => {
+        try {
+            await storage.delete(`americano-tournament:${id}`, false);
+            const newIndex = savedIndex.filter((t) => t.id !== id);
+            await storage.set("americano-index", JSON.stringify(newIndex), false);
+            setSavedIndex(newIndex);
+            showToast("Turnering slettet");
+        }
+        catch {
+            showToast("Kunne ikke slette");
+        }
+    };
+    const newTournament = () => {
+        setScreen("setup");
+        setSchedule([]);
+        setMatchState([]);
+    };
+    /* ---------------------------------------------------------------
+       Render
+    ---------------------------------------------------------------- */
+    return (React.createElement("div", { className: "app-shell" },
+        React.createElement(Style, null),
+        React.createElement("div", { className: "mx-auto max-w-md min-h-screen flex flex-col" },
+            screen === "setup" && (React.createElement(SetupScreen, { playerCount: playerCount, onPlayerCount: handlePlayerCount, names: names, setNames: setNames, onShuffle: shuffleNames, pointsTarget: pointsTarget, setPointsTarget: setPointsTarget, numRounds: numRounds, setNumRounds: setNumRounds, onStart: startTournament, onHistory: () => setScreen("history"), hasHistory: savedIndex.length > 0 })),
+            screen === "play" && (React.createElement(PlayScreen, { schedule: schedule, matchState: matchState, names: names, roundIdx: roundIdx, setRoundIdx: setRoundIdx, numRounds: numRounds, pointsTarget: pointsTarget, subView: subView, setSubView: setSubView, updateScore: updateScore, setScoreDirect: setScoreDirect, setServer: setServer, tossServer: tossServer, resetMatch: resetMatch, roundComplete: roundComplete, isLastRound: isLastRound, goNextRound: goNextRound, stats: stats, onQuit: newTournament })),
+            screen === "summary" && stats && (React.createElement(SummaryScreen, { stats: stats, names: names, onSave: saveTournament, onNew: newTournament, onHistory: () => setScreen("history") })),
+            screen === "history" && (React.createElement(HistoryScreen, { savedIndex: savedIndex, onOpen: openSaved, onDelete: deleteSaved, onBack: () => setScreen(schedule.length ? "summary" : "setup") })),
+            screen === "viewSaved" && viewedTournament && (React.createElement(ViewSavedScreen, { tournament: viewedTournament, onBack: () => setScreen("history") })),
+            toast && React.createElement("div", { className: "toast" }, toast))));
+}
+/* ---------------------------------------------------------------
+   Setup-skærm
+---------------------------------------------------------------- */
+function SetupScreen({ playerCount, onPlayerCount, names, setNames, onShuffle, pointsTarget, setPointsTarget, numRounds, setNumRounds, onStart, onHistory, hasHistory, }) {
+    const courts = playerCount / 4;
+    return (React.createElement("div", { className: "flex-1 flex flex-col px-5 pt-8 pb-6" },
+        React.createElement("header", { className: "mb-7 flex items-center gap-3.5" },
+            React.createElement("img", { src: ICON_192, alt: "App-ikon", className: "logo-mark" }),
+            React.createElement("div", null,
+                React.createElement("p", { className: "eyebrow" }, "Americano \u00B7 Padel"),
+                React.createElement("h1", { className: "font-display text-4xl leading-none mt-1" }, "CourtMaster"),
+                React.createElement("p", { className: "text-xs opacity-45 mt-1" }, "Ny turnering"))),
+        React.createElement(Section, { title: "Antal spillere" },
+            React.createElement("div", { className: "grid grid-cols-4 gap-2" }, [4, 8, 12, 16].map((n) => (React.createElement("button", { key: n, onClick: () => onPlayerCount(n), className: `tile ${playerCount === n ? "tile-active" : ""}` },
+                React.createElement("span", { className: "font-display text-2xl" }, n),
+                React.createElement("span", { className: "text-[11px] tracking-wide opacity-70" },
+                    n / 4,
+                    " bane",
+                    n / 4 > 1 ? "r" : "")))))),
+        React.createElement(Section, { title: "Spillernavne", right: React.createElement("button", { onClick: onShuffle, className: "link-btn" },
+                React.createElement(Icon.Dice, { className: "w-4 h-4" }),
+                " Lod om r\u00E6kkef\u00F8lge") },
+            React.createElement("div", { className: "grid grid-cols-2 gap-2.5" }, names.map((name, i) => (React.createElement("input", { key: i, value: name, onChange: (e) => {
+                    const next = [...names];
+                    next[i] = e.target.value;
+                    setNames(next);
+                }, placeholder: `Spiller ${i + 1}`, className: "name-input" }))))),
+        React.createElement(Section, { title: "Point pr. kamp" },
+            React.createElement("div", { className: "grid grid-cols-4 gap-2" }, POINT_OPTIONS.map((p) => (React.createElement("button", { key: p, onClick: () => setPointsTarget(p), className: `tile-sm ${pointsTarget === p ? "tile-active" : ""}` }, p))))),
+        React.createElement(Section, { title: "Antal runder", subtitle: `${courts} kamp${courts > 1 ? "e" : ""} pr. runde` },
+            React.createElement("div", { className: "stepper" },
+                React.createElement("button", { className: "stepper-btn", onClick: () => setNumRounds((r) => Math.max(1, r - 1)) },
+                    React.createElement(Icon.Minus, { className: "w-4 h-4" })),
+                React.createElement("span", { className: "font-display text-2xl w-10 text-center" }, numRounds),
+                React.createElement("button", { className: "stepper-btn", onClick: () => setNumRounds((r) => Math.min(playerCount - 1, r + 1)) },
+                    React.createElement(Icon.Plus, { className: "w-4 h-4" })))),
+        React.createElement("div", { className: "mt-auto pt-6 flex flex-col gap-3" },
+            React.createElement("button", { onClick: onStart, className: "btn-primary" },
+                "Start turnering ",
+                React.createElement(Icon.ChevronRight, { className: "w-5 h-5" })),
+            hasHistory && (React.createElement("button", { onClick: onHistory, className: "btn-ghost" },
+                React.createElement(Icon.History, { className: "w-4 h-4" }),
+                " Tidligere turneringer")))));
+}
+function Section({ title, subtitle, right, children }) {
+    return (React.createElement("div", { className: "mb-6" },
+        React.createElement("div", { className: "flex items-center justify-between mb-2.5" },
+            React.createElement("div", null,
+                React.createElement("h2", { className: "section-title" }, title),
+                subtitle && React.createElement("p", { className: "text-xs opacity-50 mt-0.5" }, subtitle)),
+            right),
+        children));
+}
+/* ---------------------------------------------------------------
+   Spil-skærm
+---------------------------------------------------------------- */
+function PlayScreen({ schedule, matchState, names, roundIdx, setRoundIdx, numRounds, pointsTarget, subView, setSubView, updateScore, setScoreDirect, setServer, tossServer, resetMatch, roundComplete, isLastRound, goNextRound, stats, onQuit, }) {
+    const round = schedule[roundIdx];
+    const complete = roundComplete(roundIdx);
+    return (React.createElement("div", { className: "flex-1 flex flex-col" },
+        React.createElement("div", { className: "topbar" },
+            React.createElement("button", { onClick: onQuit, className: "icon-btn" },
+                React.createElement(Icon.ArrowLeft, { className: "w-5 h-5" })),
+            React.createElement("div", { className: "flex items-center gap-3" },
+                React.createElement("button", { className: "icon-btn", disabled: roundIdx === 0, onClick: () => setRoundIdx((r) => Math.max(0, r - 1)) },
+                    React.createElement(Icon.ChevronLeft, { className: "w-5 h-5" })),
+                React.createElement("div", { className: "text-center" },
+                    React.createElement("p", { className: "eyebrow" }, "Runde"),
+                    React.createElement("p", { className: "font-display text-xl leading-none" },
+                        roundIdx + 1,
+                        " / ",
+                        numRounds)),
+                React.createElement("button", { className: "icon-btn", disabled: roundIdx === numRounds - 1, onClick: () => setRoundIdx((r) => Math.min(numRounds - 1, r + 1)) },
+                    React.createElement(Icon.ChevronRight, { className: "w-5 h-5" }))),
+            React.createElement("div", { className: "w-9" })),
+        React.createElement("div", { className: "segmented mx-5 mt-3" },
+            React.createElement("button", { className: `seg-btn ${subView === "matches" ? "seg-active" : ""}`, onClick: () => setSubView("matches") }, "Kampe"),
+            React.createElement("button", { className: `seg-btn ${subView === "standings" ? "seg-active" : ""}`, onClick: () => setSubView("standings") }, "Stilling")),
+        React.createElement("div", { className: "flex-1 overflow-y-auto px-5 pt-4 pb-4" },
+            subView === "matches" &&
+                round.map((court, c) => (React.createElement(CourtCard, { key: c, index: c, court: court, m: matchState[roundIdx][c], names: names, pointsTarget: pointsTarget, onScore: (team, delta) => updateScore(roundIdx, c, team, delta), onScoreInput: (team, val) => setScoreDirect(roundIdx, c, team, val), onServer: (pid) => setServer(roundIdx, c, pid), onToss: () => tossServer(roundIdx, c), onReset: () => resetMatch(roundIdx, c) }))),
+            subView === "standings" && stats && React.createElement(StandingsTable, { standings: stats.standings })),
+        React.createElement("div", { className: "px-5 pb-6 pt-2" },
+            React.createElement("button", { onClick: goNextRound, className: `btn-primary ${!complete ? "btn-primary-muted" : ""}` },
+                isLastRound ? "Se resultat" : "Næste runde",
+                React.createElement(Icon.ChevronRight, { className: "w-5 h-5" })),
+            !complete && (React.createElement("p", { className: "text-center text-xs opacity-45 mt-2" }, "Kampene er ikke f\u00E6rdigspillet endnu \u2014 du kan stadig forts\u00E6tte.")))));
+}
+function CourtCard({ index, court, m, names, pointsTarget, onScore, onScoreInput, onServer, onToss, onReset }) {
+    const finished = m.scoreA + m.scoreB >= pointsTarget;
+    const teamAName = court.teamA.map((id) => names[id]).join(" & ");
+    const teamBName = court.teamB.map((id) => names[id]).join(" & ");
+    return (React.createElement("div", { className: `court-card ${finished ? "court-finished" : ""}` },
+        React.createElement("div", { className: "flex items-center justify-between mb-3" },
+            React.createElement("p", { className: "eyebrow" },
+                "Bane ",
+                index + 1),
+            React.createElement("div", { className: "flex items-center gap-2" },
+                finished && (React.createElement("span", { className: "finished-chip" },
+                    React.createElement(Icon.Check, { className: "w-3 h-3" }),
+                    " F\u00E6rdig")),
+                React.createElement("button", { className: "icon-btn-sm", onClick: onReset, title: "Nulstil kamp" },
+                    React.createElement(Icon.Reset, { className: "w-3.5 h-3.5" })))),
+        React.createElement("div", { className: "court-grid" },
+            React.createElement(TeamSide, { players: court.teamA, names: names, server: m.server, onServer: onServer, align: "left" }),
+            React.createElement("div", { className: "net-line" },
+                React.createElement("span", { className: "net-dot" }),
+                React.createElement("span", { className: "net-dot" }),
+                React.createElement("span", { className: "net-dot" })),
+            React.createElement(TeamSide, { players: court.teamB, names: names, server: m.server, onServer: onServer, align: "right" })),
+        React.createElement("div", { className: "score-row" },
+            React.createElement(ScoreControl, { value: m.scoreA, onDec: () => onScore("A", -1), onInc: () => onScore("A", 1), onInput: (val) => onScoreInput("A", val), disabled: finished }),
+            React.createElement("div", { className: "flex flex-col items-center gap-1" },
+                React.createElement("span", { className: "text-[11px] opacity-40" },
+                    "af ",
+                    pointsTarget),
+                React.createElement("button", { className: "dice-btn", onClick: onToss, title: "Lod om opgiver" },
+                    React.createElement(Icon.Dice, { className: "w-4 h-4" }))),
+            React.createElement(ScoreControl, { value: m.scoreB, onDec: () => onScore("B", -1), onInc: () => onScore("B", 1), onInput: (val) => onScoreInput("B", val), disabled: finished, reverse: true }))));
+}
+function TeamSide({ players, names, server, onServer, align }) {
+    return (React.createElement("div", { className: `team-side ${align === "right" ? "items-end text-right" : "items-start text-left"}` }, players.map((pid) => (React.createElement("button", { key: pid, className: "player-chip", onClick: () => onServer(pid) },
+        server === pid && React.createElement(Icon.Ball, { className: "w-2.5 h-2.5 ball-icon" }),
+        React.createElement("span", { className: "truncate max-w-[92px]" }, names[pid]))))));
+}
+function ScoreControl({ value, onDec, onInc, onInput, disabled, reverse }) {
+    const [text, setText] = useState(String(value));
+    useEffect(() => {
+        setText(String(value));
+    }, [value]);
+    const handleChange = (e) => {
+        const raw = e.target.value.replace(/[^0-9]/g, "").slice(0, 2);
+        setText(raw);
+        if (raw !== "")
+            onInput(raw);
+    };
+    const handleBlur = () => {
+        if (text === "") {
+            setText("0");
+            onInput("0");
+        }
+    };
+    return (React.createElement("div", { className: `score-control ${reverse ? "flex-row-reverse" : ""}` },
+        React.createElement("button", { className: "score-btn score-btn-minus", onClick: onDec },
+            React.createElement(Icon.Minus, { className: "w-5 h-5" })),
+        React.createElement("input", { className: "font-display score-number score-input", type: "text", inputMode: "numeric", pattern: "[0-9]*", value: text, onChange: handleChange, onFocus: (e) => e.target.select(), onBlur: handleBlur }),
+        React.createElement("button", { className: "score-btn score-btn-plus", onClick: onInc, disabled: disabled },
+            React.createElement(Icon.Plus, { className: "w-5 h-5" }))));
+}
+/* ---------------------------------------------------------------
+   Stilling
+---------------------------------------------------------------- */
+function StandingsTable({ standings }) {
+    return (React.createElement("div", { className: "standings" }, standings.map((p, i) => (React.createElement("div", { key: p.id, className: `standing-row ${i === 0 ? "standing-first standing-pop" : ""}` },
+        React.createElement("span", { className: "standing-rank" }, i + 1),
+        React.createElement("div", { className: "flex-1 min-w-0" },
+            React.createElement("p", { className: "truncate font-medium" }, p.name),
+            React.createElement("p", { className: "text-[11px] opacity-45" },
+                p.wins,
+                " sejr",
+                p.wins !== 1 ? "e" : "",
+                " \u00B7 snit ",
+                p.avg)),
+        React.createElement("span", { className: "font-display text-xl" }, p.points))))));
+}
+/* ---------------------------------------------------------------
+   Resultat-skærm
+---------------------------------------------------------------- */
+function SummaryScreen({ stats, names, onSave, onNew, onHistory }) {
+    const total = stats.standings.length;
+    const [revealed, setRevealed] = useState([]); // grows to [rank1, rank2, ...] top to bottom
+    const [popKey, setPopKey] = useState(0);
+    const isRevealing = revealed.length < total;
+    const nextIndex = total - 1 - revealed.length; // index into stats.standings (worst remaining first)
+    const nextPlayer = isRevealing ? stats.standings[nextIndex] : null;
+    const nextRank = nextIndex + 1;
+    const isWinnerStep = nextRank === 1;
+    const revealNext = () => {
+        if (!nextPlayer)
+            return;
+        setRevealed((prev) => [{ ...nextPlayer, rank: nextRank }, ...prev]);
+        setPopKey((k) => k + 1);
+    };
+    const skipReveal = () => {
+        setRevealed(stats.standings.map((p, i) => ({ ...p, rank: i + 1 })));
+    };
+    const winner = stats.standings[0];
+    return (React.createElement("div", { className: "flex-1 flex flex-col px-5 pt-8 pb-6" },
+        React.createElement("header", { className: "text-center mb-5" },
+            React.createElement(Icon.Trophy, { className: "w-9 h-9 mx-auto mb-2", style: { color: "var(--ball)" } }),
+            React.createElement("p", { className: "eyebrow" }, "Turnering afsluttet"),
+            React.createElement("h1", { className: "font-display text-3xl mt-1" }, isRevealing ? "Stillingen afsløres" : `${winner.name} vinder`),
+            !isRevealing && (React.createElement("p", { className: "text-sm opacity-55 mt-1" },
+                winner.points,
+                " point \u00B7 ",
+                winner.wins,
+                " sejre"))),
+        isRevealing && (React.createElement(React.Fragment, null,
+            React.createElement("button", { key: popKey, onClick: revealNext, className: `reveal-card ${isWinnerStep ? "reveal-card-winner" : ""}` },
+                React.createElement("span", { className: "reveal-rank-label" }, isWinnerStep ? "1. PLADS" : `${nextRank}. PLADS`),
+                React.createElement("span", { className: "font-display reveal-rank-number" }, nextRank),
+                React.createElement("span", { className: "reveal-tap-hint" }, isWinnerStep ? "Tryk for at afsløre vinderen 🏆" : "Tryk for at afsløre")),
+            React.createElement("button", { onClick: skipReveal, className: "link-btn mx-auto mt-3 mb-1" }, "Spring opt\u00E6llingen over"))),
+        revealed.length > 0 && (React.createElement("div", { className: "mt-4" },
+            React.createElement(StandingsTable, { standings: revealed }))),
+        !isRevealing && (React.createElement(React.Fragment, null,
+            React.createElement(Section, { title: "Statistik" },
+                React.createElement("div", { className: "stats-list" }, stats.standings.map((p) => (React.createElement("div", { key: p.id, className: "stats-row" },
+                    React.createElement("p", { className: "font-medium mb-0.5" }, p.name),
+                    React.createElement("p", { className: "text-xs opacity-55" },
+                        p.wins,
+                        " sejre \u00B7 snit ",
+                        p.avg,
+                        " point/kamp",
+                        p.bestPartner && (React.createElement(React.Fragment, null,
+                            " \u00B7 bedste makker ",
+                            React.createElement("span", { className: "opacity-90" }, names[p.bestPartner.partnerId]))))))))),
+            React.createElement("div", { className: "mt-auto pt-4 flex flex-col gap-3" },
+                React.createElement("button", { onClick: onSave, className: "btn-primary" },
+                    React.createElement(Icon.Save, { className: "w-4 h-4" }),
+                    " Gem turnering"),
+                React.createElement("div", { className: "flex gap-3" },
+                    React.createElement("button", { onClick: onHistory, className: "btn-ghost flex-1" },
+                        React.createElement(Icon.History, { className: "w-4 h-4" }),
+                        " Historik"),
+                    React.createElement("button", { onClick: onNew, className: "btn-ghost flex-1" }, "Ny turnering")))))));
+}
+/* ---------------------------------------------------------------
+   Historik
+---------------------------------------------------------------- */
+function HistoryScreen({ savedIndex, onOpen, onDelete, onBack }) {
+    return (React.createElement("div", { className: "flex-1 flex flex-col px-5 pt-8 pb-6" },
+        React.createElement("div", { className: "flex items-center gap-3 mb-6" },
+            React.createElement("button", { onClick: onBack, className: "icon-btn" },
+                React.createElement(Icon.ArrowLeft, { className: "w-5 h-5" })),
+            React.createElement("h1", { className: "font-display text-2xl" }, "Tidligere turneringer")),
+        savedIndex.length === 0 && (React.createElement("p", { className: "text-sm opacity-50 text-center mt-10" }, "Ingen gemte turneringer endnu.")),
+        React.createElement("div", { className: "flex flex-col gap-2.5" }, savedIndex.map((t) => (React.createElement("div", { key: t.id, className: "history-row" },
+            React.createElement("button", { className: "flex-1 text-left", onClick: () => onOpen(t.id) },
+                React.createElement("p", { className: "font-medium" }, t.winnerName ? `${t.winnerName} vandt` : "Turnering"),
+                React.createElement("p", { className: "text-xs opacity-50 mt-0.5" },
+                    new Date(t.date).toLocaleDateString("da-DK", { day: "numeric", month: "short", year: "numeric" }),
+                    " · ",
+                    t.playerCount,
+                    " spillere")),
+            React.createElement("button", { className: "icon-btn-sm", onClick: () => onDelete(t.id) },
+                React.createElement(Icon.Trash, { className: "w-4 h-4" }))))))));
+}
+function ViewSavedScreen({ tournament, onBack }) {
+    const { names, schedule, matchState, pointsTarget, playerCount } = tournament;
+    const stats = useMemo(() => {
+        const n = playerCount;
+        const points = Array(n).fill(0);
+        const wins = Array(n).fill(0);
+        const finishedPlayed = Array(n).fill(0);
+        const partnerTally = Array.from({ length: n }, () => ({}));
+        schedule.forEach((round, r) => {
+            round.forEach((court, c) => {
+                var _a;
+                const m = (_a = matchState[r]) === null || _a === void 0 ? void 0 : _a[c];
+                if (!m)
+                    return;
+                const finished = m.scoreA + m.scoreB >= pointsTarget;
+                const teams = [
+                    { ids: court.teamA, score: m.scoreA, other: m.scoreB },
+                    { ids: court.teamB, score: m.scoreB, other: m.scoreA },
+                ];
+                teams.forEach(({ ids, score, other }) => {
+                    ids.forEach((pid) => {
+                        points[pid] += score;
+                        if (finished) {
+                            finishedPlayed[pid] += 1;
+                            if (score > other)
+                                wins[pid] += 1;
+                        }
+                    });
+                    const [p1, p2] = ids;
+                    [[p1, p2], [p2, p1]].forEach(([self, partner]) => {
+                        const t = partnerTally[self];
+                        if (!t[partner])
+                            t[partner] = { matches: 0, wins: 0, points: 0 };
+                        t[partner].matches += 1;
+                        t[partner].points += score;
+                        if (finished && score > other)
+                            t[partner].wins += 1;
+                    });
+                });
+            });
+        });
+        const bestPartner = names.map((_, pid) => {
+            const entries = Object.entries(partnerTally[pid]);
+            if (!entries.length)
+                return null;
+            entries.sort((a, b) => b[1].wins - a[1].wins || b[1].points - a[1].points);
+            const [partnerId, data] = entries[0];
+            return { partnerId: Number(partnerId), ...data };
+        });
+        const standings = names
+            .map((name, id) => ({
+            id,
+            name,
+            points: points[id],
+            wins: wins[id],
+            avg: finishedPlayed[id] ? (points[id] / finishedPlayed[id]).toFixed(1) : "–",
+            bestPartner: bestPartner[id],
+        }))
+            .sort((a, b) => b.points - a.points || b.wins - a.wins);
+        return { standings };
+    }, [tournament]);
+    const winner = stats.standings[0];
+    return (React.createElement("div", { className: "flex-1 flex flex-col px-5 pt-8 pb-6" },
+        React.createElement("div", { className: "flex items-center gap-3 mb-6" },
+            React.createElement("button", { onClick: onBack, className: "icon-btn" },
+                React.createElement(Icon.ArrowLeft, { className: "w-5 h-5" })),
+            React.createElement("h1", { className: "font-display text-2xl" }, "Resultat")),
+        React.createElement("header", { className: "text-center mb-6" },
+            React.createElement(Icon.Trophy, { className: "w-8 h-8 mx-auto mb-2", style: { color: "var(--ball)" } }),
+            React.createElement("h2", { className: "font-display text-2xl" },
+                winner.name,
+                " vandt"),
+            React.createElement("p", { className: "text-sm opacity-55 mt-1" },
+                winner.points,
+                " point \u00B7 ",
+                winner.wins,
+                " sejre")),
+        React.createElement(Section, { title: "Slutstilling" },
+            React.createElement(StandingsTable, { standings: stats.standings })),
+        React.createElement(Section, { title: "Statistik" },
+            React.createElement("div", { className: "stats-list" }, stats.standings.map((p) => (React.createElement("div", { key: p.id, className: "stats-row" },
+                React.createElement("p", { className: "font-medium mb-0.5" }, p.name),
+                React.createElement("p", { className: "text-xs opacity-55" },
+                    p.wins,
+                    " sejre \u00B7 snit ",
+                    p.avg,
+                    " point/kamp",
+                    p.bestPartner && (React.createElement(React.Fragment, null,
+                        " \u00B7 bedste makker ",
+                        React.createElement("span", { className: "opacity-90" }, names[p.bestPartner.partnerId])))))))))));
+}
+/* ---------------------------------------------------------------
+   Styling
+---------------------------------------------------------------- */
+function Style() {
+    return (React.createElement("style", null, `
+      @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+      :root {
+        --bg: #10151a;
+        --surface: #1a222a;
+        --surface-2: #212c35;
+        --line: #2a343e;
+        --teal: #1fa79e;
+        --teal-light: #57d8cd;
+        --ball: #d7e86b;
+        --ink: #eeece4;
+        --ink-dim: #8a97a2;
+        --danger: #e5675a;
+      }
+
+      .app-shell {
+        background: radial-gradient(circle at 50% -10%, #17222a 0%, var(--bg) 55%);
+        color: var(--ink);
+        font-family: 'Inter', sans-serif;
+        min-height: 100vh;
+      }
+      .font-display { font-family: 'Oswald', sans-serif; letter-spacing: 0.01em; }
+      .eyebrow {
+        font-family: 'Oswald', sans-serif;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--teal-light);
+        font-weight: 600;
+      }
+      .logo-mark {
+        width: 52px; height: 52px;
+        border-radius: 14px;
+        box-shadow: 0 6px 18px -6px rgba(0,0,0,0.6), 0 0 0 1px var(--line);
+        flex-shrink: 0;
+      }
+      .section-title {
+        font-family: 'Oswald', sans-serif;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+        font-weight: 600;
+      }
+
+      .tile, .tile-sm {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 12px 4px;
+        transition: all .15s ease;
+      }
+      .tile-sm { padding: 12px 4px; font-family: 'Oswald'; font-size: 18px; font-weight: 600; }
+      .tile-active {
+        background: linear-gradient(160deg, var(--teal), #158b83);
+        border-color: var(--teal);
+        color: #06201d;
+      }
+
+      .name-input {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 14px;
+        color: var(--ink);
+        outline: none;
+      }
+      .name-input:focus { border-color: var(--teal); }
+
+      .link-btn {
+        display: flex; align-items: center; gap: 5px;
+        font-size: 12px; color: var(--teal-light);
+        font-weight: 500;
+      }
+
+      .stepper { display: flex; align-items: center; gap: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; width: fit-content; }
+      .stepper-btn { width: 32px; height: 32px; border-radius: 9px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; }
+
+      .btn-primary {
+        background: linear-gradient(160deg, var(--teal), #158b83);
+        color: #06201d;
+        font-weight: 700;
+        font-family: 'Oswald', sans-serif;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        font-size: 15px;
+        border-radius: 16px;
+        padding: 16px;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        box-shadow: 0 8px 24px -8px rgba(31,167,158,0.5);
+      }
+      .btn-primary-muted { opacity: 0.55; box-shadow: none; }
+      .btn-ghost {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 13px;
+        border-radius: 14px;
+        padding: 13px;
+        display: flex; align-items: center; justify-content: center; gap: 7px;
+      }
+
+      .topbar { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 4px; }
+      .icon-btn { width: 36px; height: 36px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--ink); }
+      .icon-btn:disabled { opacity: 0.3; }
+      .icon-btn-sm { width: 28px; height: 28px; border-radius: 8px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; color: var(--ink-dim); }
+
+      .segmented { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+      .seg-btn { flex: 1; padding: 8px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--ink-dim); }
+      .seg-active { background: var(--surface-2); color: var(--ink); }
+
+      .court-card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 16px;
+        margin-bottom: 14px;
+      }
+      .court-finished { border-color: var(--teal); }
+      .finished-chip {
+        display: flex; align-items: center; gap: 4px;
+        background: rgba(31,167,158,0.15); color: var(--teal-light);
+        font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+        padding: 3px 8px; border-radius: 999px; text-transform: uppercase;
+      }
+
+      .court-grid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; margin-bottom: 14px; }
+      .team-side { display: flex; flex-direction: column; gap: 6px; }
+      .player-chip {
+        display: flex; align-items: center; gap: 5px;
+        font-size: 13.5px; font-weight: 500;
+        color: var(--ink);
+      }
+      .ball-icon { color: var(--ball); flex-shrink: 0; }
+
+      .net-line { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0 14px; height: 100%; border-left: 1px dashed var(--line); border-right: 1px dashed var(--line); }
+      .net-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
+
+      .score-row { display: flex; align-items: center; justify-content: space-between; }
+      .score-control { display: flex; align-items: center; gap: 12px; }
+      .score-number { font-size: 34px; width: 44px; text-align: center; }
+      .score-input {
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: var(--ink);
+        outline: none;
+        padding: 0 0 2px;
+        transition: border-color .15s ease;
+      }
+      .score-input:focus { border-bottom-color: var(--teal); }
+      .score-input::selection { background: var(--teal); color: #06201d; }
+      .score-btn { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+      .score-btn-plus { background: var(--teal); color: #06201d; }
+      .score-btn-plus:disabled { opacity: 0.3; }
+      .score-btn-minus { background: var(--surface-2); color: var(--ink-dim); }
+      .dice-btn { width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); color: var(--ink-dim); display: flex; align-items: center; justify-content: center; }
+
+      .standings { display: flex; flex-direction: column; gap: 6px; }
+      .standing-row {
+        display: flex; align-items: center; gap: 12px;
+        background: var(--surface); border: 1px solid var(--line);
+        border-radius: 12px; padding: 10px 12px;
+      }
+      .standing-first { border-color: var(--ball); background: linear-gradient(90deg, rgba(215,232,107,0.08), var(--surface)); }
+      .standing-rank { font-family: 'Oswald'; font-size: 13px; color: var(--ink-dim); width: 18px; }
+
+      @keyframes popIn {
+        0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+        60% { opacity: 1; transform: translateY(2px) scale(1.02); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .standing-pop { animation: popIn 0.38s cubic-bezier(.2,.8,.3,1.2); }
+
+      .reveal-card {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 6px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 34px 20px;
+        animation: popIn 0.3s ease;
+      }
+      .reveal-rank-label {
+        font-family: 'Oswald'; font-size: 12px; letter-spacing: 0.14em;
+        color: var(--teal-light); font-weight: 600;
+      }
+      .reveal-rank-number {
+        font-size: 64px; line-height: 1; color: var(--ink);
+      }
+      .reveal-tap-hint {
+        font-size: 12px; color: var(--ink-dim); margin-top: 4px;
+      }
+      .reveal-card-winner {
+        border-color: var(--ball);
+        background: linear-gradient(160deg, rgba(215,232,107,0.14), var(--surface));
+      }
+      .reveal-card-winner .reveal-rank-label { color: var(--ball); }
+      .reveal-card-winner .reveal-rank-number { color: var(--ball); }
+
+      .stats-list { display: flex; flex-direction: column; gap: 10px; }
+      .stats-row { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+
+      .history-row { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+
+      .toast {
+        position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+        background: var(--surface-2); border: 1px solid var(--line);
+        color: var(--ink); font-size: 13px; font-weight: 500;
+        padding: 10px 18px; border-radius: 999px;
+        box-shadow: 0 10px 30px -10px rgba(0,0,0,0.6);
+        z-index: 50;
+      }
+
+      button { cursor: pointer; }
+      input::placeholder { color: var(--ink-dim); }
+    `));
+}
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(React.createElement(App, null));
+</script>
+</body>
+</html>
